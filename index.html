@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Caller App with KBC & Chat</title>
+    <meta name="theme-color" content="#1e88e5"/>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icons/icon-192x192.png">
+    <style>
+        :root {
+            --primary-color: #1e88e5; --primary-dark-color: #005cb2; --background-color: #f5f5f5;
+            --text-color: #212121; --card-background: #ffffff; --header-background: #ffffff;
+            --border-color: #e0e0e0; --danger-color: #d32f2f; --success-color: #388e3c; --disabled-color: #bdbdbd;
+        }
+        [data-theme="dark"] {
+            --primary-color: #2196f3; --primary-dark-color: #0069c0; --background-color: #1a1a1a;
+            --text-color: #e0e0e0; --card-background: #2c2c2c; --header-background: #2c2c2c; --border-color: #424242;
+        }
+        html, body { height: 100%; margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: var(--background-color); color: var(--text-color); overflow: hidden; }
+        .screen { display: none; flex-direction: column; height: 100vh; width: 100vw; background-color: var(--background-color); position: absolute; top: 0; left: 0; }
+        .screen.active { display: flex; z-index: 10; }
+        .container { padding: 16px; box-sizing: border-box; overflow-y: auto; height: 100%; }
+        .btn { padding: 12px 24px; border: none; border-radius: 8px; background-color: var(--primary-color); color: white; font-size: 16px; cursor: pointer; width: 100%; box-sizing: border-box; margin-top: 10px; transition: background-color: 0.2s; }
+        .form-control { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 8px; border: 1px solid var(--border-color); background-color: #fff; box-sizing: border-box; color: var(--text-color); }
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); justify-content: center; align-items: center; }
+        .modal.show { display: flex; }
+        .modal-content { background-color: var(--card-background); padding: 50px; border-radius: 12px; width: 90%; max-width: 400px; text-align: center; max-height: 90vh; overflow-y: auto; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .close-button { font-size: 28px; cursor: pointer; border: none; background: none; color: var(--text-color); }
+        .profile-modal-photo { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; margin-bottom: 15px; border: 3px solid var(--border-color); }
+        .error-message { color: var(--danger-color); min-height: 18px; }
+        
+        @keyframes gradient-animation {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        @keyframes text-glow {
+            from { text-shadow: 0 0 10px #fff, 0 0 20px #fff, 0 0 30px #0077ff, 0 0 40px #0077ff; }
+            to { text-shadow: 0 0 20px #fff, 0 0 30px #00aaff, 0 0 40px #00aaff, 0 0 50px #00aaff; }
+        }
+        #authScreen { 
+            justify-content: center; 
+            align-items: center; 
+            background: linear-gradient(-45deg, #0f172a, #1e293b, #334155, #475569);
+            background-size: 400% 400%;
+            animation: gradient-animation 15s ease infinite;
+        }
+        .auth-card { 
+            background: rgba(17, 24, 39, 0.6);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            padding: 40px; 
+            border-radius: 20px; 
+            box-shadow: 0 15px 50px rgba(0,0,0,0.5), 0 0 0 1px rgba(255, 255, 255, 0.1); 
+            width: 90%; 
+            max-width: 400px; 
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            transition: transform 0.6s ease-out, box-shadow 0.6s ease-out;
+        }
+        #authScreen h2 { 
+            color: white; 
+            font-size: 2.5em;
+            margin-bottom: 25px;
+            animation: text-glow 1.5s ease-in-out infinite alternate;
+            letter-spacing: 2px;
+        }
+        #authScreen .form-control { 
+            background-color: rgba(255, 255, 255, 0.1); 
+            color: white; 
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+            padding: 14px;
+        }
+        #authScreen .form-control::placeholder { color: #ccc; }
+        #authScreen .form-control:focus {
+            border-color: #4fc3f7;
+            box-shadow: 0 0 15px rgba(79, 195, 247, 0.5);
+            background-color: rgba(255, 255, 255, 0.15);
+        }
+        #authScreen .toggle-auth { 
+            color: #4fc3f7; 
+            cursor: pointer; 
+            font-weight: bold;
+            transition: color 0.3s ease;
+        }
+        #authScreen .toggle-auth:hover {
+            color: #fff;
+        }
+        #authScreen .btn { 
+            background: linear-gradient(45deg, var(--primary-color), #4fc3f7);
+            box-shadow: 0 4px 20px rgba(30, 136, 229, 0.5);
+            font-weight: bold;
+            transition: all 0.3s ease;
+            transform: translateY(0);
+            border: none;
+            padding: 14px 24px;
+        }
+        #authScreen .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 25px rgba(79, 195, 247, 0.6);
+        }
+        #authScreen .error-message { color: #ff8a80; font-weight: bold; }
+        
+        .auth-tabs { display: flex; justify-content: stretch; margin-bottom: 20px; border-radius: 8px; background-color: rgba(0,0,0,0.2); overflow: hidden; }
+        .tab-link { flex-grow: 1; padding: 12px; border: none; background-color: transparent; color: #ccc; font-size: 16px; cursor: pointer; transition: background-color 0.3s, color 0.3s; }
+        .tab-link.active { background-color: var(--primary-color); color: white; font-weight: bold; }
+        .auth-form { display: none; }
+        .auth-form.active { display: block; }
+        
+        .app-header { display: flex; align-items: center; padding: 12px; background-color: var(--header-background); box-shadow: 0 2px 4px rgba(0,0,0,0.1); flex-shrink: 0; z-index: 100; }
+        .app-header .search-box { flex-grow: 1; margin: 0 12px; padding: 8px 12px; border-radius: 20px; border: 1px solid var(--border-color); }
+        .app-header .profile-thumbnail { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; cursor: pointer; }
+        .app-content { flex-grow: 1; overflow-y: auto; position: relative; }
+        .content-tab { display: none; height: 100%; }
+        .content-tab.active { display: block; }
+        .bottom-nav { display: flex; justify-content: space-around; padding: 10px 0; background-color: var(--header-background); border-top: 1px solid var(--border-color); flex-shrink: 0; }
+        .nav-item { background: none; border: none; font-size: 24px; cursor: pointer; color: var(--text-color); }
+        .nav-item.active { color: var(--primary-color); }
+        
+        .notification-container { position: relative; display: inline-block; margin-right: 10px; }
+        #notification-badge { position: absolute; top: -5px; right: -5px; background-color: var(--danger-color); color: white; border-radius: 50%; padding: 2px 6px; font-size: 12px; display: none; }
+        #notification-dropdown { display: none; position: absolute; right: 0; background-color: var(--card-background); min-width: 250px; box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.2); z-index: 1; border-radius: 8px; max-height: 300px; overflow-y: auto; }
+        #notification-dropdown a { color: var(--text-color); padding: 12px 16px; text-decoration: none; display: block; text-align: left; border-bottom: 1px solid var(--border-color);}
+        
+        .list-item { display: flex; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border-color); cursor: pointer; }
+        .list-item img { width: 50px; height: 50px; border-radius: 50%; margin-right: 15px; }
+        .list-item .info { flex-grow: 1; text-align: left; }
+        .list-item .info p { font-size: 14px; color: #666; }
+        .list-item .btn-group { display: flex; gap: 5px; }
+        .list-item .btn { width: auto; min-width: 80px; margin: 0; padding: 8px 12px; font-size: 14px; }
+        .online-indicator {
+            position: absolute;
+            bottom: 0;
+            left: 35px;
+            width: 12px;
+            height: 12px;
+            background-color: var(--success-color);
+            border-radius: 50%;
+            border: 2px solid var(--card-background);
+        }
+
+        .chat-container { display: none; flex-direction: column; height: 100%; position: absolute; top: 0; left: 0; width: 100%; background-color: var(--background-color); z-index: 200; }
+        .chat-container.active { display: flex; }
+        .chat-header { display: flex; align-items: center; padding: 12px; background-color: var(--header-background); flex-shrink: 0; }
+        .chat-header .back-btn { background: none; border: none; font-size: 24px; cursor: pointer; margin-right: 10px; }
+        .chat-messages { flex-grow: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; }
+        .chat-input-area { display: flex; padding: 10px; border-top: 1px solid var(--border-color); background-color: var(--header-background); flex-shrink: 0; align-items: center; }
+        .chat-input-area input { flex-grow: 1; border-radius: 20px; padding: 10px 15px; margin-right: 10px;}
+        .message { padding: 8px 12px; border-radius: 18px; margin-bottom: 8px; max-width: 70%; word-wrap: break-word; }
+        .sent { background-color: var(--primary-color); color: white; align-self: flex-end; }
+        /* --- YAHAN DEKHIYE: BHEJE GAYE MESSAGE PAR CLICK KARNE KA ISHARA DENE KE LIYE NAYA STYLE --- */
+        .sent:hover { cursor: pointer; opacity: 0.9; }
+        .received { background-color: #e0e0e0; color: #000; align-self: flex-start; }
+
+        #kbcGameTab { text-align: center; padding: 20px; box-sizing: border-box; }
+        .kbc-container { display: none; flex-direction: column; justify-content: space-between; height: 100%; background: #00002a; color: white; padding: 15px; box-sizing: border-box; border-radius: 10px; }
+        .kbc-container.active { display: flex; }
+        .kbc-header { display: flex; justify-content: space-between; align-items: center; }
+        .lifeline-container { display: flex; gap: 10px; }
+        .lifeline { padding: 10px; background: var(--primary-color); border-radius: 50%; cursor: pointer; font-size: 18px; border: 2px solid white; }
+        .lifeline.used { background: var(--disabled-color); cursor: not-allowed; }
+        .kbc-quit-btn { background: var(--danger-color); color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; }
+        .kbc-question-box { background: rgba(0, 0, 0, 0.4); padding: 20px; border-radius: 10px; margin: 20px 0; font-size: 1.2em; border: 2px solid var(--primary-color); }
+        .kbc-options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .kbc-option { background: var(--primary-dark-color); padding: 15px; border-radius: 8px; cursor: pointer; transition: background-color: 0.3s; border: 1px solid white; }
+        .kbc-option.correct { background-color: var(--success-color) !important; }
+        .kbc-option.incorrect { background-color: var(--danger-color) !important; }
+        .kbc-prize-money { font-size: 1.5em; color: #ffd700; font-weight: bold; }
+
+        #callScreen { justify-content: center; align-items: center; text-align: center; background: linear-gradient(135deg, #2c3e50 0%, #3498db 100%); color: white; z-index: 2000; }
+        .call-info img { width: 150px; height: 150px; border-radius: 50%; border: 4px solid white; margin-bottom: 20px; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.7); } 70% { box-shadow: 0 0 0 20px rgba(255, 255, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); } }
+    </style>
+</head>
+<body>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-app.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, getDocs, serverTimestamp, collection, query, where, limit, updateDoc, onSnapshot, addDoc, orderBy, deleteDoc, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore.js";
+        import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-storage.js";
+        import { getDatabase, ref as dbRef, onValue, set, onDisconnect, serverTimestamp as rtdbServerTimestamp } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-database.js";
+
+        const firebaseConfig = { apiKey: "AIzaSyBaTuzz4Igk0gEo5RyB4rEjLBqNH1lCtSw", authDomain: "new-project-truecaller.firebaseapp.com", databaseURL: "https://new-project-truecaller-default-rtdb.firebaseio.com", projectId: "new-project-truecaller", storageBucket: "new-project-truecaller.appspot.com", messagingSenderId: "782723090705", appId: "1:782723090705:web:6886f831f28f1b79d1e4b0" };
+        try { const appInstance = initializeApp(firebaseConfig); window.firebaseInstances = { app: appInstance, auth: getAuth(appInstance), db: getFirestore(appInstance), storage: getStorage(appInstance), rtdb: getDatabase(appInstance), createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail, doc, setDoc, getDoc, getDocs, serverTimestamp, collection, query, where, limit, ref, uploadBytes, getDownloadURL, updateDoc, onSnapshot, addDoc, orderBy, deleteDoc, arrayUnion, arrayRemove, dbRef, onValue, set, onDisconnect, rtdbServerTimestamp }; console.log("Firebase Initialized!"); } catch (e) { console.error("Firebase Init Error.", e); }
+    </script>
+
+    <div id="authScreen" class="screen active"></div>
+    
+    <div id="mainAppScreen" class="screen">
+        <header class="app-header">
+            <button class="menu-button" onclick="app.showModal('moreMenuModal')">☰</button>
+            <input type="search" id="searchBox" class="search-box" placeholder="Search by Name or ID...">
+            <div class="notification-container">
+                <button class="nav-item" id="notificationBtn">🔔<span id="notification-badge">0</span></button>
+                <div id="notification-dropdown"></div>
+            </div>
+            <img src="https://via.placeholder.com/40" alt="Profile" id="headerProfilePhoto" class="profile-thumbnail" onclick="app.profile.showMyProfile()">
+        </header>
+        <div class="app-content">
+            <div id="searchResults" class="content-tab"></div>
+            <div id="onlineUsersTab" class="content-tab active"></div>
+            <div id="kbcGameTab" class="content-tab"></div> 
+            <div id="allUsersTab" class="content-tab"></div>
+            <div id="chatContainer" class="chat-container"></div>
+        </div>
+        <nav class="bottom-nav">
+            <button class="nav-item active" data-tab="onlineUsersTab" onclick="app.navigation.switchTab(this)">🌐</button>
+            <button class="nav-item" data-tab="kbcGameTab" onclick="app.navigation.switchTab(this)">🏆</button>
+            <button class="nav-item" data-tab="allUsersTab" onclick="app.navigation.switchTab(this)">👥</button>
+        </nav>
+    </div>
+
+    <div id="callScreen" class="screen"></div>
+
+    <!-- MODALS -->
+    <div id="moreMenuModal" class="modal"></div>
+    <div id="supportModal" class="modal"></div>
+    <div id="passwordResetModal" class="modal"></div>
+    <div id="userProfileModal" class="modal"></div>
+    <div id="editProfileModal" class="modal"></div>
+    <div id="permissionModal" class="modal"> <div class="modal-content"> <h3>Permission Required</h3> <p id="permissionText"></p> <button class="btn" onclick="app.closeModal('permissionModal')">Okay</button> </div> </div>
+    <div id="blockedUsersModal" class="modal"> <div class="modal-content"> <div class="modal-header"> <h3>Blocked Users</h3> <button class="close-button" onclick="app.closeModal('blockedUsersModal')">&times;</button> </div> <div id="blockedUsersList" style="text-align: left;"></div> </div> </div>
+
+    <script>
+        const app = {
+            currentUser: null, userProfile: null, onlineStatusCache: {},
+            currentCall: { peerConnection: null, localStream: null, remoteStream: null, unsubscribe: null, callId: null, isEndingCall: false },
+            currentChat: { unsubscribe: null, chatId: null, otherUser: null },
+            notifications: { unreadCount: 0, list: [] },
+
+            init() {
+                if (!window.firebaseInstances) { console.error("Firebase is not initialized."); return; }
+                this.loadHtmlTemplates();
+                this.addEventListeners();
+                this.observeAuthState();
+                this.settings.applySavedTheme();
+                this.kbcGame.init();
+            },
+            
+            loadHtmlTemplates() {
+                document.getElementById('authScreen').innerHTML = `
+                <div class="auth-card">
+                    <h2>VIP Access</h2>
+                    <div class="auth-tabs">
+                        <button class="tab-link active" data-form="login">Login</button>
+                        <button class="tab-link" data-form="signup">Sign Up</button>
+                    </div>
+                    <form id="loginForm" class="auth-form active">
+                        <input type="email" id="loginEmail" class="form-control" placeholder="Email" required>
+                        <input type="password" id="loginPassword" class="form-control" placeholder="Password" required>
+                        <p class="error-message" id="loginError"></p>
+                        <button type="submit" class="btn">Login</button>
+                        <p style="margin-top:15px;"><span class="toggle-auth" id="forgotPassword">Forgot Password?</span></p>
+                    </form>
+                    <form id="signupForm" class="auth-form">
+                        <input type="email" id="signupEmail" class="form-control" placeholder="Email" required>
+                        <input type="password" id="signupPassword" class="form-control" placeholder="Password" required>
+                        <p class="error-message" id="signupError"></p>
+                        <button type="submit" class="btn">Sign Up</button>
+                    </form>
+                </div>`;
+                document.getElementById('moreMenuModal').innerHTML = `<div class="modal-content"><div class="modal-header"><h3>Settings</h3><button class="close-button" onclick="app.closeModal('moreMenuModal')">&times;</button></div><div class="settings-item"><label for="darkModeToggle">Dark Mode</label><input type="checkbox" id="darkModeToggle"></div><hr><a href="#" id="blockedUsersLink">Blocked Users</a><hr><a href="#" id="customerSupportLink">Customer Support</a><hr><a href="#" id="logoutButton">Logout</a></div>`;
+                document.getElementById('supportModal').innerHTML = `<div class="modal-content"><div class="modal-header"><h3>Contact Support</h3><button class="close-button" onclick="app.closeModal('supportModal')">&times;</button></div><textarea id="supportMessage" class="form-control" rows="5" placeholder="Describe your issue..."></textarea><button id="sendSupportBtn" class="btn">Send</button></div>`;
+                document.getElementById('passwordResetModal').innerHTML = `<div class="modal-content"><div class="modal-header"><h3>Reset Password</h3><button class="close-button" onclick="app.closeModal('passwordResetModal')">&times;</button></div><form id="passwordResetForm"><input type="email" id="resetEmail" class="form-control" placeholder="Your Email" required><p id="resetMessage"></p><button type="submit" class="btn">Send Reset Link</button></form></div>`;
+                document.getElementById('userProfileModal').innerHTML = `<div class="modal-content"><div class="modal-header"><h3 id="modalProfileTitle">User Profile</h3><button class="close-button" onclick="app.closeModal('userProfileModal')">&times;</button></div><img src="https://via.placeholder.com/150" id="modalProfilePhoto" class="profile-modal-photo"><h2 id="modalProfileName"></h2><p id="modalProfileDob"></p><p id="modalProfileGender"></p><div><p><strong>User ID:</strong> <span id="modalProfileUid"></span></p><button id="copyUidBtn">Copy</button></div><div id="modal-call-buttons" style="display: none;"><button id="modalAudioCallBtn" class="btn" style="background-color: var(--success-color);">Audio Call 📞</button><button id="modalVideoCallBtn" class="btn">Video Call 🎥</button></div><div id="modal-block-button-container" style="margin-top: 10px;"></div></div>`;
+                document.getElementById('editProfileModal').innerHTML = `<div class="modal-content"><div class="modal-header"><h3>Edit Profile</h3><button class="close-button" onclick="app.closeModal('editProfileModal')">&times;</button></div><form id="profileUpdateForm"><img src="https://via.placeholder.com/150" id="editProfilePhotoPreview" class="profile-modal-photo"><label for="editProfilePhoto">Change Photo</label><input type="file" id="editProfilePhoto" class="form-control" accept="image/*"> <div class="avatar-selection-container"><h4 style="text-align:left">या एक अवतार चुनें</h4><div class="avatar-grid" id="editAvatarGrid">${Array.from({length:10},(_,i)=>`<img src="https://i.pravatar.cc/150?img=${i+1}" data-avatar-url="https://i.pravatar.cc/150?img=${i+1}">`).join('')}</div></div> <input type="text" id="editProfileName" class="form-control" placeholder="Full Name" required><select id="editProfileGender" class="form-control"><option value="">Select Gender</option><option value="Male">Male</option><option value="Female">Female</option></select><label for="profileDob">Date of Birth</label><input type="date" id="editProfileDob" class="form-control"><p id="profileUpdateError" class="error-message"></p><button type="submit" class="btn">Update Profile</button></form></div>`;
+                document.getElementById('callScreen').innerHTML = `<div id="video-container"><video id="remoteVideo" autoplay playsinline></video><video id="localVideo" autoplay playsinline muted></video></div><div id="call-container-content"></div>`;
+            },
+
+            addEventListeners() {
+                document.getElementById('authScreen').addEventListener('click', (e) => { if (e.target.classList.contains('tab-link')) { this.showAuthForm(e.target.dataset.form); } if (e.target.id === 'forgotPassword') { this.showModal('passwordResetModal'); } });
+                document.getElementById('authScreen').addEventListener('submit', (e) => { const { auth, signInWithEmailAndPassword, createUserWithEmailAndPassword } = window.firebaseInstances; if (e.target.id === 'loginForm') this.handleAuth(e, (email, pass) => signInWithEmailAndPassword(auth, email, pass)); if (e.target.id === 'signupForm') this.handleAuth(e, (email, pass) => createUserWithEmailAndPassword(auth, email, pass)); });
+                document.getElementById('editProfileModal').addEventListener('submit', (e) => this.profile.handleProfileUpdate(e));
+                document.getElementById('logoutButton').addEventListener('click', () => { this.presence.goOffline(); window.firebaseInstances.signOut(window.firebaseInstances.auth); this.closeModal('moreMenuModal'); });
+                document.getElementById('searchBox').addEventListener('keyup', (e) => { if (e.key === 'Enter') this.performSearch(e.target.value.trim()); });
+                document.getElementById('notificationBtn').addEventListener('click', () => this.notificationManager.show());
+                document.getElementById('darkModeToggle').addEventListener('change', (e) => this.settings.toggleDarkMode(e.target.checked));
+                document.getElementById('customerSupportLink').addEventListener('click', () => { this.showModal('supportModal'); this.closeModal('moreMenuModal'); });
+                document.getElementById('blockedUsersLink').addEventListener('click', () => { app.profile.showBlockedUsers(); app.closeModal('moreMenuModal'); });
+                document.getElementById('sendSupportBtn').addEventListener('click', () => this.sendSupportMessage());
+                document.getElementById('passwordResetModal').addEventListener('submit', (e) => this.handlePasswordReset(e));
+                document.getElementById('userProfileModal').addEventListener('click', (e) => { if (e.target.id === 'copyUidBtn') this.profile.copyUid(); });
+                
+                const handleItemClick = (e) => {
+                    const listItem = e.target.closest('.list-item');
+                    if (!listItem || !listItem.dataset.user) return;
+
+                    const profileButton = e.target.closest('.profile-btn');
+                    const msgButton = e.target.closest('.message-btn');
+                    const userData = JSON.parse(listItem.dataset.user);
+                    
+                    if (profileButton) { this.profile.showUserProfileModal(userData); return; }
+                    if (msgButton) { this.chat.startChat(userData); return; }
+                    
+                    this.chat.startChat(userData);
+                };
+                document.getElementById('searchResults').addEventListener('click', handleItemClick);
+                document.getElementById('allUsersTab').addEventListener('click', handleItemClick);
+                document.getElementById('onlineUsersTab').addEventListener('click', handleItemClick);
+                document.getElementById('editAvatarGrid')?.addEventListener('click', e => { if (e.target.tagName === 'IMG') { document.querySelectorAll(`#editAvatarGrid img`).forEach(img => img.classList.remove('selected')); e.target.classList.add('selected'); if (document.getElementById('editProfilePhoto')) document.getElementById('editProfilePhoto').value = ''; } });
+            },
+            
+            observeAuthState() {
+                const { auth, onAuthStateChanged, getDoc, setDoc, doc, db, serverTimestamp, signOut } = window.firebaseInstances;
+                onAuthStateChanged(auth, async (user) => {
+                    try {
+                        if (user) {
+                            this.currentUser = user;
+                            const profileRef = doc(db, "users", user.uid);
+                            const profileSnap = await getDoc(profileRef);
+                            if (profileSnap.exists()) {
+                                this.userProfile = profileSnap.data();
+                            } else {
+                                const newProfile = { uid: user.uid, email: user.email, name: user.email.split('@')[0], name_lowercase: user.email.split('@')[0].toLowerCase(), photoURL: `https://i.pravatar.cc/150?u=${user.uid}`, createdAt: serverTimestamp(), blockedUsers: [] };
+                                await setDoc(profileRef, newProfile);
+                                this.userProfile = newProfile;
+                            }
+                            this.profile.loadUI();
+                            this.showScreen('mainAppScreen');
+                            this.presence.setup(); 
+                            this.calls.listenForIncomingCalls();
+                            this.chat.listenForConversations(); 
+                            this.usersList.loadOnlineUsers();
+                        } else {
+                            if (this.currentUser) this.presence.goOffline();
+                            this.currentUser = null; this.userProfile = null; this.showScreen('authScreen');
+                        }
+                    } catch (error) { console.error("Auth state error:", error); this.showScreen('authScreen'); signOut(auth); }
+                });
+            },
+            showScreen(id) { document.querySelectorAll('.screen.active').forEach(s => s.classList.remove('active')); document.getElementById(id)?.classList.add('active'); },
+            showModal(id, text) { if(text) { document.getElementById(id.replace('Modal','Text')).innerText = text; } document.getElementById(id)?.classList.add('show'); },
+            closeModal(id) { document.getElementById(id)?.classList.remove('show'); },
+
+            showAuthForm(formToShow) {
+                document.getElementById('loginForm').classList.toggle('active', formToShow === 'login');
+                document.getElementById('signupForm').classList.toggle('active', formToShow === 'signup');
+                document.querySelector('.tab-link[data-form="login"]').classList.toggle('active', formToShow === 'login');
+                document.querySelector('.tab-link[data-form="signup"]').classList.toggle('active', formToShow === 'signup');
+            },
+            async handleAuth(event, authFn) { event.preventDefault(); const form = event.target, btn = form.querySelector('button'), errEl = form.querySelector('.error-message'); const originalText = btn.innerText; btn.disabled = true; errEl.innerText = ''; try { await authFn(form.querySelector('input[type="email"]').value, form.querySelector('input[type="password"]').value); } catch (error) { errEl.innerText = error.message; } finally { btn.disabled = false; btn.innerText = originalText; } },
+            handlePasswordReset(e) { e.preventDefault(); const msgEl = document.getElementById('resetMessage'); window.firebaseInstances.sendPasswordResetEmail(window.firebaseInstances.auth, e.target.resetEmail.value).then(() => { msgEl.innerText = 'Reset link sent!'; }).catch(err => { msgEl.innerText = err.message; }); },
+            
+            presence: {
+                setup() {
+                    if (!app.currentUser) return;
+                    const { rtdb, dbRef, set, onDisconnect, rtdbServerTimestamp, onValue } = window.firebaseInstances;
+                    const uid = app.currentUser.uid;
+                    const userStatusDatabaseRef = dbRef(rtdb, '/status/' + uid);
+
+                    const isOfflineForDatabase = { isOnline: false, last_seen: rtdbServerTimestamp() };
+                    const isOnlineForDatabase = { isOnline: true, last_seen: rtdbServerTimestamp() };
+                    
+                    const connectedRef = dbRef(rtdb, '.info/connected');
+                    onValue(connectedRef, (snap) => {
+                        if (snap.val() === true) {
+                            set(userStatusDatabaseRef, isOnlineForDatabase);
+                            onDisconnect(userStatusDatabaseRef).set(isOfflineForDatabase);
+                        }
+                    });
+
+                    const statusRef = dbRef(rtdb, 'status');
+                    onValue(statusRef, (snapshot) => {
+                         app.onlineStatusCache = snapshot.val() || {};
+                         if (document.getElementById('onlineUsersTab').classList.contains('active')) {
+                             app.usersList.loadOnlineUsers();
+                         }
+                         if (document.getElementById('allUsersTab').classList.contains('active')) {
+                             app.usersList.loadAllUsers();
+                         }
+                    });
+                },
+                goOffline() {
+                    if (!app.currentUser) return;
+                    const { rtdb, dbRef, set, rtdbServerTimestamp } = window.firebaseInstances;
+                    const userStatusDatabaseRef = dbRef(rtdb, '/status/' + app.currentUser.uid);
+                    set(userStatusDatabaseRef, { isOnline: false, last_seen: rtdbServerTimestamp() });
+                }
+            },
+
+            profile: {
+                async handleProfileUpdate(e) { e.preventDefault(); const { storage, ref, uploadBytes, getDownloadURL, db, updateDoc, doc } = window.firebaseInstances; const btn = e.target.querySelector('button'); btn.disabled = true; try { let photoURL = app.userProfile.photoURL; const selectedAvatar = document.querySelector('#editAvatarGrid img.selected'); if (selectedAvatar) { photoURL = selectedAvatar.dataset.avatarUrl; } else { const photoFile = document.getElementById('editProfilePhoto').files[0]; if (photoFile) { const storageRef = ref(storage, `profile_photos/${app.currentUser.uid}`); const uploadResult = await uploadBytes(storageRef, photoFile); photoURL = await getDownloadURL(uploadResult.ref); } } const updatedData = { name: document.getElementById('editProfileName').value, name_lowercase: document.getElementById('editProfileName').value.toLowerCase(), photoURL, gender: document.getElementById('editProfileGender').value, dob: document.getElementById('editProfileDob').value }; await updateDoc(doc(db, "users", app.currentUser.uid), updatedData); app.userProfile = { ...app.userProfile, ...updatedData }; app.profile.loadUI(); app.closeModal('editProfileModal'); } catch (error) { document.getElementById('profileUpdateError').innerText = `Update failed: ${error.message}`; } finally { btn.disabled = false; } },
+                loadUI() { if (app.userProfile) { document.getElementById('headerProfilePhoto').src = app.userProfile.photoURL; } },
+                showMyProfile() { this.showUserProfileModal(app.userProfile); },
+                showEditProfileModal() { if (!app.userProfile) return; document.getElementById('editProfilePhotoPreview').src = app.userProfile.photoURL; document.getElementById('editProfileName').value = app.userProfile.name; document.getElementById('editProfileGender').value = app.userProfile.gender || ''; document.getElementById('editProfileDob').value = app.userProfile.dob || ''; document.querySelectorAll('#editAvatarGrid img').forEach(img => img.classList.remove('selected')); app.showModal('editProfileModal'); },
+                showUserProfileModal(userData) { if (!userData) return; const isCurrentUser = userData.uid === app.currentUser.uid; document.getElementById('modalProfileTitle').innerText = isCurrentUser ? 'My Profile' : 'User Profile'; document.getElementById('modalProfilePhoto').src = userData.photoURL; document.getElementById('modalProfileName').innerText = userData.name || 'N/A'; document.getElementById('modalProfileDob').innerText = `DOB: ${userData.dob || 'N/A'}`; document.getElementById('modalProfileGender').innerText = `Gender: ${userData.gender || 'N/A'}`; document.getElementById('modalProfileUid').innerText = userData.uid; const callButtons = document.getElementById('modal-call-buttons'); const blockContainer = document.getElementById('modal-block-button-container'); blockContainer.innerHTML = ''; const existingEditBtn = document.querySelector('#userProfileModal .modal-content #editProfileBtn'); if (existingEditBtn) existingEditBtn.remove(); if(isCurrentUser) { callButtons.style.display = 'none'; const editBtn = document.createElement('button'); editBtn.className = 'btn'; editBtn.id = 'editProfileBtn'; editBtn.innerText = 'Edit Profile'; editBtn.style.marginTop = '20px'; editBtn.onclick = () => { this.showEditProfileModal(); app.closeModal('userProfileModal'); }; document.querySelector('#userProfileModal .modal-content').appendChild(editBtn); } else { callButtons.style.display = 'block'; document.getElementById('modalAudioCallBtn').onclick = () => app.calls.start('audio', userData); document.getElementById('modalVideoCallBtn').onclick = () => app.calls.start('video', userData); const isBlocked = app.userProfile.blockedUsers && app.userProfile.blockedUsers.includes(userData.uid); const blockBtn = document.createElement('button'); blockBtn.className = 'btn'; blockBtn.style.backgroundColor = isBlocked ? 'var(--success-color)' : 'var(--danger-color)'; blockBtn.innerText = isBlocked ? 'Unblock User' : 'Block User'; blockBtn.onclick = () => { isBlocked ? this.unblockUser(userData) : this.blockUser(userData); }; blockContainer.appendChild(blockBtn); } app.showModal('userProfileModal'); },
+                copyUid() { navigator.clipboard.writeText(document.getElementById('modalProfileUid').innerText).then(() => alert('User ID Copied!')); },
+                async blockUser(userToBlock) { if (!userToBlock || !app.currentUser) return; const { db, doc, updateDoc, arrayUnion } = window.firebaseInstances; const userRef = doc(db, "users", app.currentUser.uid); try { await updateDoc(userRef, { blockedUsers: arrayUnion(userToBlock.uid) }); if (!app.userProfile.blockedUsers) app.userProfile.blockedUsers = []; app.userProfile.blockedUsers.push(userToBlock.uid); alert(`${userToBlock.name} has been blocked.`); app.closeModal('userProfileModal'); } catch (error) { alert("Failed to block user."); } },
+                async unblockUser(userToUnblock) { if (!userToUnblock || !app.currentUser) return; const { db, doc, updateDoc, arrayRemove } = window.firebaseInstances; const userRef = doc(db, "users", app.currentUser.uid); try { await updateDoc(userRef, { blockedUsers: arrayRemove(userToUnblock.uid) }); app.userProfile.blockedUsers = app.userProfile.blockedUsers.filter(uid => uid !== userToUnblock.uid); alert(`${userToUnblock.name} has been unblocked.`); if (document.getElementById('blockedUsersModal').classList.contains('show')) { this.showBlockedUsers(); } else { app.closeModal('userProfileModal'); } } catch (error) { alert("Failed to unblock user."); } },
+                async showBlockedUsers() { const { db, doc, getDoc } = window.firebaseInstances; const container = document.getElementById('blockedUsersList'); container.innerHTML = 'Loading...'; app.showModal('blockedUsersModal'); if (!app.userProfile.blockedUsers || app.userProfile.blockedUsers.length === 0) { container.innerHTML = '<p>You have not blocked any users.</p>'; return; } let html = ''; for (const uid of app.userProfile.blockedUsers) { const userDoc = await getDoc(doc(db, "users", uid)); if (userDoc.exists()) { const userData = userDoc.data(); const userDataStr = JSON.stringify(userData); html += `<div class="list-item"><img src="${userData.photoURL}"><div class="info"><strong>${userData.name}</strong></div><button class="btn" onclick='app.profile.unblockUser(${userDataStr})'>Unblock</button></div>`; } } container.innerHTML = html || '<p>No users found.</p>'; },
+            },
+            
+            chat: {
+                async startChat(otherUser) { app.closeModal('userProfileModal'); const myId = app.currentUser.uid; const otherId = otherUser.uid; const chatId = [myId, otherId].sort().join('_'); app.currentChat.chatId = chatId; app.currentChat.otherUser = otherUser; const container = document.getElementById('chatContainer'); container.innerHTML = `<div class="chat-header"><button class="back-btn" id="closeChatBtn">←</button> <span>Chat with ${otherUser.name}</span></div><div class="chat-messages"></div><div class="chat-input-area"><input type="text" id="chatMessageInput" class="form-control" placeholder="Type a message..."><button id="sendMessageBtn" class="btn">➤</button></div>`; container.classList.add('active'); document.getElementById('closeChatBtn').onclick = () => this.closeChat(); document.getElementById('sendMessageBtn').onclick = () => this.sendMessage(); document.getElementById('chatMessageInput').addEventListener('keyup', (e) => { if (e.key === 'Enter') this.sendMessage(); }); this.listenForMessages(); },
+                closeChat() { if (app.currentChat.unsubscribe) app.currentChat.unsubscribe(); app.currentChat = { unsubscribe: null, chatId: null, otherUser: null }; document.getElementById('chatContainer').classList.remove('active'); },
+                listenForMessages() { const { db, collection, query, onSnapshot, orderBy } = window.firebaseInstances; if (app.currentChat.unsubscribe) app.currentChat.unsubscribe(); const messagesRef = collection(db, "chats", app.currentChat.chatId, "messages"); const q = query(messagesRef, orderBy("timestamp", "asc")); app.currentChat.unsubscribe = onSnapshot(q, (snapshot) => { const messagesArea = document.querySelector('#chatContainer .chat-messages'); if (!messagesArea) return; messagesArea.innerHTML = ''; snapshot.forEach(doc => { const msg = doc.data(); const messageDiv = document.createElement('div'); messageDiv.className = `message ${msg.senderId === app.currentUser.uid ? 'sent' : 'received'}`; messageDiv.textContent = msg.text; 
+                // <!-- YAHAN DEKHIYE: BHEJE GAYE MESSAGE PAR CLICK KARNE SE DELETE FUNCTION CALL HOGA -->
+                if (msg.senderId === app.currentUser.uid) { 
+                    messageDiv.dataset.id = doc.id; 
+                    messageDiv.addEventListener('click', () => this.deleteMessage(doc.id)); 
+                } 
+                messagesArea.appendChild(messageDiv); }); messagesArea.scrollTop = messagesArea.scrollHeight; }); },
+                async sendMessage() { const { db, collection, addDoc, serverTimestamp, doc, setDoc } = window.firebaseInstances; const input = document.getElementById('chatMessageInput'); if (!input) return; const text = input.value.trim(); if (!text) return; input.value = ''; const message = { text, senderId: app.currentUser.uid, receiverId: app.currentChat.otherUser.uid, timestamp: serverTimestamp() }; await addDoc(collection(db, "chats", app.currentChat.chatId, "messages"), message); const chatMetaRef = doc(db, "chats", app.currentChat.chatId); await setDoc(chatMetaRef, { lastMessage: text, lastTimestamp: serverTimestamp(), participants: { [app.currentUser.uid]: { name: app.userProfile.name }, [app.currentChat.otherUser.uid]: { name: app.currentChat.otherUser.name } }, participantIds: [app.currentUser.uid, app.currentChat.otherUser.uid], lastSenderId: app.currentUser.uid }, { merge: true }); },
+                
+                // <!-- YAHAN DEKHIYE: MESSAGE DELETE KARNE KE LIYE YAH NAYA FUNCTION BANAYA GAYA HAI -->
+                async deleteMessage(messageId) {
+                    if (!app.currentChat.chatId || !messageId) return;
+                    if (confirm("क्या आप इस संदेश को हटाना चाहते हैं?")) {
+                        try {
+                            const { db, doc, deleteDoc } = window.firebaseInstances;
+                            const messageRef = doc(db, "chats", app.currentChat.chatId, "messages", messageId);
+                            await deleteDoc(messageRef);
+                        } catch (error) {
+                            console.error("Error deleting message:", error);
+                            alert("संदेश हटाने में विफल।");
+                        }
+                    }
+                },
+                listenForConversations() { const { db, collection, query, where, onSnapshot } = window.firebaseInstances; const q = query(collection(db, "chats"), where("participantIds", "array-contains", app.currentUser.uid)); onSnapshot(q, (snapshot) => { snapshot.docChanges().forEach((change) => { if (change.type === 'added' || change.type === 'modified') { const chat = change.doc.data(); const otherUserId = chat.participantIds.find(id => id !== app.currentUser.uid); if (otherUserId && chat.lastSenderId && chat.lastSenderId !== app.currentUser.uid) { app.notificationManager.add(chat, otherUserId); } } }); }); }
+            },
+
+            navigation: { 
+                switchTab(button) { 
+                    document.querySelectorAll('.content-tab.active, .nav-item.active').forEach(el => el.classList.remove('active')); 
+                    document.getElementById(button.dataset.tab)?.classList.add('active'); 
+                    button.classList.add('active'); 
+                    document.getElementById('searchResults').classList.remove('active'); 
+                    if (button.dataset.tab === 'onlineUsersTab') {
+                        app.usersList.loadOnlineUsers();
+                    }
+                    if (button.dataset.tab === 'allUsersTab') { 
+                        app.usersList.loadAllUsers(); 
+                    } 
+                } 
+            },
+            
+            kbcGame: {
+                questions: [ { q: "भारत की राजधानी क्या है?", o: ["मुंबई", "नई दिल्ली", "चेन्नई", "कोलकाता"], a: 1 }, { q: "ताजमहल किस शहर में स्थित है?", o: ["दिल्ली", "जयपुर", "आगरा", "लखनऊ"], a: 2 }, { q: "हमारे सौर मंडल में सबसे बड़ा ग्रह कौन सा है?", o: ["पृथ्वी", "मंगल", "बृहस्पति", "शनि"], a: 2 }, { q: "महात्मा गांधी का जन्म किस राज्य में हुआ था?", o: ["महाराष्ट्र", "राजस्थान", "बिहार", "गुजरात"], a: 3 }, { q: "भारत का राष्ट्रीय पशु कौन है?", o: ["शेर", "बाघ", "हाथी", "मोर"], a: 1 }, { q: "विश्व का सबसे ऊँचा पर्वत कौन सा है?", o: ["के2", "कंचनजंगा", "माउंट एवरेस्ट", "ल्होत्से"], a: 2 }, { q: "किस ग्रह को 'लाल ग्रह' कहा जाता है?", o: ["शुक्र", "बुध", "मंगल", "बृहस्पति"], a: 2 }, { q: "भारत के राष्ट्रगान के रचयिता कौन हैं?", o: ["बंकिम चंद्र चटर्जी", "रविंद्रनाथ टैगोर", "सरोजिनी नायडू", "मुंशी प्रेमचंद"], a: 1 } ],
+                prizeMoney: ["₹5,000", "₹10,000", "₹20,000", "₹80,000", "₹3,20,000", "₹50,00,000", "₹1 Crore", "₹7 Crore"],
+                sounds: { correct: new Audio('https://actions.google.com/sounds/v1/positive/success.ogg'), wrong: new Audio('https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg') },
+                gameState: {},
+                speak(text, callback) { if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(text); utterance.lang = 'hi-IN'; utterance.rate = 0.9; utterance.onend = callback; window.speechSynthesis.speak(utterance); } else { if (callback) callback(); } },
+                init() { const container = document.getElementById('kbcGameTab'); container.innerHTML = `<div id="kbc-intro"><h2>कौन बनेगा करोड़पति</h2><p>क्या आप इस चुनौती के लिए तैयार हैं?</p><button id="playKbcBtn" class="btn">Play KBC Game</button></div><div class="kbc-container"></div>`; document.getElementById('playKbcBtn').onclick = () => this.start(); },
+                start() { this.gameState = { shuffledQuestions: [...this.questions].sort(() => Math.random() - 0.5), currentQuestionIndex: 0, lifelines: { fiftyFifty: true }, gameOver: false }; document.getElementById('kbc-intro').style.display = 'none'; document.querySelector('#kbcGameTab .kbc-container').classList.add('active'); this.displayQuestion(); },
+                displayQuestion() { if (this.gameState.gameOver || this.gameState.currentQuestionIndex >= this.gameState.shuffledQuestions.length) { this.endGame(true); return; } const questionData = this.gameState.shuffledQuestions[this.gameState.currentQuestionIndex]; const container = document.querySelector('#kbcGameTab .kbc-container'); container.innerHTML = `<div><div class="kbc-header"><div class="lifeline-container"><div id="lifeline5050" class="lifeline ${this.gameState.lifelines.fiftyFifty ? '' : 'used'}">50:50</div></div><button class="kbc-quit-btn">Quit Game</button></div><div class="kbc-prize-money">सवाल: ${this.prizeMoney[this.gameState.currentQuestionIndex]}</div><div class="kbc-question-box">${questionData.q}</div></div><div class="kbc-options-grid">${questionData.o.map((opt, i) => `<div class="kbc-option" data-index="${i}">${String.fromCharCode(65+i)}. ${opt}</div>`).join('')}</div>`; document.querySelector('.kbc-quit-btn').onclick = () => this.endGame(false); document.querySelectorAll('.kbc-option').forEach(opt => opt.onclick = (e) => this.selectAnswer(e.target)); document.getElementById('lifeline5050').onclick = () => this.useLifeline('fiftyFifty'); this.speak(`सवाल है... ${questionData.q}`, () => { this.speak(`आपके ऑप्शन हैं... ${questionData.o.join(', ')}`); }); },
+                selectAnswer(optionElement) { if (this.gameState.gameOver) return; document.querySelectorAll('.kbc-option').forEach(opt => opt.style.pointerEvents = 'none'); const selectedIndex = parseInt(optionElement.dataset.index); const questionData = this.gameState.shuffledQuestions[this.gameState.currentQuestionIndex]; if (selectedIndex === questionData.a) { this.speak("सही जवाब!"); this.sounds.correct.play(); optionElement.classList.add('correct'); setTimeout(() => { this.gameState.currentQuestionIndex++; this.displayQuestion(); }, 2000); } else { this.speak("गलत जवाब"); this.sounds.wrong.play(); optionElement.classList.add('incorrect'); document.querySelector(`.kbc-option[data-index="${questionData.a}"]`).classList.add('correct'); this.gameState.gameOver = true; setTimeout(() => this.endGame(false), 3000); } },
+                useLifeline(type) { if (type === 'fiftyFifty' && this.gameState.lifelines.fiftyFifty) { this.gameState.lifelines.fiftyFifty = false; document.getElementById('lifeline5050').classList.add('used'); const questionData = this.gameState.shuffledQuestions[this.gameState.currentQuestionIndex]; const options = document.querySelectorAll('.kbc-option'); let hiddenCount = 0; while (hiddenCount < 2) { const randomIndex = Math.floor(Math.random() * 4); if (randomIndex !== questionData.a && !options[randomIndex].style.visibility) { options[randomIndex].style.visibility = 'hidden'; hiddenCount++; } } } },
+                endGame(isWinner) { let prizeWon = "₹0"; if(this.gameState.currentQuestionIndex > 0) { prizeWon = this.prizeMoney[this.gameState.currentQuestionIndex - 1]; } if (isWinner && this.gameState.currentQuestionIndex >= this.questions.length) { prizeWon = this.prizeMoney[this.questions.length-1]; } const message = `गेम खत्म! आप ${prizeWon} जीत चुके हैं।`; const container = document.getElementById('kbcGameTab'); container.innerHTML = `<div id="kbc-intro"><h2>Game Over!</h2><p>${message}</p><button id="playKbcBtn" class="btn">Play Again</button></div><div class="kbc-container"></div>`; this.speak(message); document.getElementById('playKbcBtn').onclick = () => this.start(); }
+            },
+
+            async performSearch(searchInput) { if (!searchInput) return; const { db, getDoc, getDocs, doc, collection, query, where, limit } = window.firebaseInstances; const resultsContainer = document.getElementById('searchResults'); resultsContainer.innerHTML = '<p>Searching...</p>'; document.querySelectorAll('.content-tab.active').forEach(t => t.classList.remove('active')); resultsContainer.classList.add('active'); let resultsHtml = ''; try { const userDoc = await getDoc(doc(db, "users", searchInput)); if (userDoc.exists()) { resultsHtml = this.createSearchResultHtml(userDoc.data()); } else { const lowercasedInput = searchInput.toLowerCase(); const nameQuery = query(collection(db, "users"), where("name_lowercase", ">=", lowercasedInput), where("name_lowercase", "<=", lowercasedInput + '\uf8ff'), limit(10)); const querySnapshot = await getDocs(nameQuery); if (!querySnapshot.empty) { querySnapshot.forEach(doc => { resultsHtml += this.createSearchResultHtml(doc.data()); }); } } } catch (error) { resultsHtml = `<p>An error occurred.</p>`; } resultsContainer.innerHTML = resultsHtml || '<p>User not found.</p>'; },
+            createSearchResultHtml(userData) { if (!userData || userData.uid === app.currentUser.uid) return ''; const isOnline = this.onlineStatusCache[userData.uid]?.isOnline || false; const userDataStr = JSON.stringify(userData).replace(/'/g, "&apos;").replace(/"/g, "&quot;"); return `<div class="list-item" data-user-id="${userData.uid}" data-user='${userDataStr}'> <div style="position:relative;"><img src="${userData.photoURL}"><div class="online-indicator" style="display:${isOnline ? 'block' : 'none'};"></div></div> <div class="info"><strong>${userData.name}</strong></div> <div class="btn-group"> <button class="btn profile-btn">Profile</button> <button class="btn message-btn">Message</button> </div> </div>`; },
+            
+            usersList: { 
+                async loadAllUsers() { const { db, getDocs, collection } = window.firebaseInstances; const container = document.getElementById('allUsersTab'); container.innerHTML = '<p>Loading users...</p>'; let usersHtml = ''; try { const querySnapshot = await getDocs(collection(db, "users")); if (querySnapshot.empty) { usersHtml = '<p>No other users found.</p>'; } else { querySnapshot.forEach(doc => { usersHtml += app.createSearchResultHtml(doc.data()); }); } } catch (error) { usersHtml = '<p>Could not load users.</p>'; } container.innerHTML = usersHtml || '<p>No other users found.</p>'; },
+                async loadOnlineUsers() {
+                    const { db, getDocs, collection } = window.firebaseInstances;
+                    const container = document.getElementById('onlineUsersTab');
+                    container.innerHTML = '<p>Loading online users...</p>';
+                    let usersHtml = '';
+                    let onlineCount = 0;
+                    try {
+                        const querySnapshot = await getDocs(collection(db, "users"));
+                        querySnapshot.forEach(doc => {
+                            const userData = doc.data();
+                            if (app.onlineStatusCache[userData.uid]?.isOnline && userData.uid !== app.currentUser.uid) {
+                                usersHtml += app.createSearchResultHtml(userData);
+                                onlineCount++;
+                            }
+                        });
+                    } catch (error) {
+                        usersHtml = '<p>Could not load online users.</p>';
+                    }
+                    if (onlineCount === 0) {
+                        usersHtml = '<p>No users are currently online.</p>';
+                    }
+                    container.innerHTML = usersHtml;
+                }
+            },
+            
+            calls: {
+                servers: { iceServers: [{ urls: ['stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] }] },
+                async start(type, callee) { const { db, doc, getDoc, setDoc, collection, addDoc, onSnapshot } = window.firebaseInstances; try { const calleeDoc = await getDoc(doc(db, "users", callee.uid)); if (calleeDoc.exists() && calleeDoc.data().blockedUsers?.includes(app.currentUser.uid)) { alert("You cannot call this user. You have been blocked."); return; } if (app.currentCall.callId) { app.showModal('permissionModal', "You are already in a call."); return; } app.closeModal('userProfileModal'); app.currentCall.localStream = await navigator.mediaDevices.getUserMedia({ video: type === 'video', audio: true }); document.getElementById('localVideo').srcObject = app.currentCall.localStream; this.showCallUI('outgoing', callee); app.currentCall.peerConnection = new RTCPeerConnection(this.servers); app.currentCall.localStream.getTracks().forEach(track => app.currentCall.peerConnection.addTrack(track, app.currentCall.localStream)); app.currentCall.peerConnection.ontrack = event => { if (event.streams && event.streams[0]) { document.getElementById('remoteVideo').srcObject = event.streams[0]; } }; const callDocRef = doc(collection(db, "calls")); app.currentCall.callId = callDocRef.id; const offerCandidates = collection(callDocRef, 'offerCandidates'); const answerCandidates = collection(callDocRef, 'answerCandidates'); app.currentCall.peerConnection.onicecandidate = event => { if (event.candidate) addDoc(offerCandidates, event.candidate.toJSON()); }; const offerDescription = await app.currentCall.peerConnection.createOffer(); await app.currentCall.peerConnection.setLocalDescription(offerDescription); const offer = { sdp: offerDescription.sdp, type: offerDescription.type }; await setDoc(callDocRef, { offer, callerId: app.currentUser.uid, callerName: app.userProfile.name, callerPhoto: app.userProfile.photoURL, calleeId: callee.uid, type: type, status: 'ringing' }); app.currentCall.unsubscribe = onSnapshot(callDocRef, (snapshot) => { const data = snapshot.data(); if (data?.answer && !app.currentCall.peerConnection.currentRemoteDescription) { app.currentCall.peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer)); } if (data?.status === 'answered') this.showCallUI('active', callee, type); if (data?.status === 'declined' || data?.status === 'ended' || !snapshot.exists()) { this.end(); } }); onSnapshot(answerCandidates, snapshot => { snapshot.docChanges().forEach(change => { if (change.type === 'added') app.currentCall.peerConnection.addIceCandidate(new RTCIceCandidate(change.doc.data())); }); }); } catch(error) { app.showModal('permissionModal', 'कॉल शुरू नहीं हो सका. कृपया कैमरा और माइक्रोफ़ोन की अनुमति दें।'); this.end(); } },
+                listenForIncomingCalls() { const { db, collection, query, where, onSnapshot } = window.firebaseInstances; const q = query(collection(db, "calls"), where("calleeId", "==", app.currentUser.uid), where("status", "==", "ringing")); onSnapshot(q, (snapshot) => { snapshot.docChanges().forEach(change => { if (change.type === "added" && !app.currentCall.callId) { const callData = { id: change.doc.id, ...change.doc.data() }; if (app.userProfile.blockedUsers?.includes(callData.callerId)) { return; } app.currentCall.callId = callData.id; this.showCallUI('incoming', { name: callData.callerName, photoURL: callData.callerPhoto }, callData); } }); }); },
+                async answer(callData) { try { const { db, doc, updateDoc, collection, addDoc, onSnapshot } = window.firebaseInstances; const callDocRef = doc(db, 'calls', callData.id); app.currentCall.localStream = await navigator.mediaDevices.getUserMedia({ video: callData.type === 'video', audio: true }); document.getElementById('localVideo').srcObject = app.currentCall.localStream; app.currentCall.peerConnection = new RTCPeerConnection(this.servers); app.currentCall.localStream.getTracks().forEach(track => app.currentCall.peerConnection.addTrack(track, app.currentCall.localStream)); app.currentCall.peerConnection.ontrack = event => { if (event.streams && event.streams[0]) { document.getElementById('remoteVideo').srcObject = event.streams[0]; } }; const answerCandidates = collection(callDocRef, 'answerCandidates'); app.currentCall.peerConnection.onicecandidate = event => { if(event.candidate) addDoc(answerCandidates, event.candidate.toJSON()); }; await app.currentCall.peerConnection.setRemoteDescription(new RTCSessionDescription(callData.offer)); const answerDescription = await app.currentCall.peerConnection.createAnswer(); await app.currentCall.peerConnection.setLocalDescription(answerDescription); const answer = { type: answerDescription.type, sdp: answerDescription.sdp }; await updateDoc(callDocRef, { answer, status: 'answered' }); this.showCallUI('active', {name: callData.callerName}, callData.type); onSnapshot(collection(callDocRef, 'offerCandidates'), snapshot => { snapshot.docChanges().forEach(change => { if (change.type === 'added') app.currentCall.peerConnection.addIceCandidate(new RTCIceCandidate(change.doc.data())); }); }); } catch (error) { app.showModal('permissionModal', "Could not answer call."); this.end(); } },
+                async decline(callData) { const { db, doc, updateDoc } = window.firebaseInstances; await updateDoc(doc(db, 'calls', callData.id), { status: 'declined' }); this.end(); },
+                async end() { if (app.currentCall.isEndingCall) return; app.currentCall.isEndingCall = true; if (app.currentCall.localStream) { app.currentCall.localStream.getTracks().forEach(track => track.stop()); } if (app.currentCall.peerConnection) { app.currentCall.peerConnection.close(); } if (app.currentCall.unsubscribe) { app.currentCall.unsubscribe(); } if (app.currentCall.callId) { try { const { db, doc, updateDoc, deleteDoc, collection, getDocs } = window.firebaseInstances; const callDocRef = doc(db, 'calls', app.currentCall.callId); await updateDoc(callDocRef, { status: 'ended' }); const offerCandidates = await getDocs(collection(callDocRef, 'offerCandidates')); offerCandidates.forEach(async (d) => await deleteDoc(d.ref)); const answerCandidates = await getDocs(collection(callDocRef, 'answerCandidates')); answerCandidates.forEach(async (d) => await deleteDoc(d.ref)); setTimeout(() => deleteDoc(callDocRef), 2000); } catch (error) {} } document.getElementById('localVideo').srcObject = null; document.getElementById('remoteVideo').srcObject = null; document.getElementById('video-container').style.display = 'none'; app.showScreen('mainAppScreen'); app.currentCall = { peerConnection: null, localStream: null, remoteStream: null, unsubscribe: null, callId: null, isEndingCall: false }; },
+                showCallUI(state, user, callDataOrType) { const container = document.getElementById('call-container-content'); const videoContainer = document.getElementById('video-container'); let html = ''; switch(state) { case 'incoming': html = `<div class="call-info"> <img src="${user.photoURL || 'https://via.placeholder.com/150'}"> <h2>${user.name}</h2><p>Incoming Call...</p> </div> <div class="call-actions"> <button id="declineCall" class="decline-btn">✖️</button> <button id="acceptCall" class="accept-btn">✔️</button> </div>`; container.innerHTML = html; document.getElementById('acceptCall').onclick = () => this.answer(callDataOrType); document.getElementById('declineCall').onclick = () => this.decline(callDataOrType); break; case 'outgoing': html = `<div class="call-info"> <img src="${user.photoURL || 'https://via.placeholder.com/150'}"> <h2>${user.name}</h2><p>Calling...</p> </div> <div class="call-actions"> <button id="endOutgoingCall" class="decline-btn">📞</button> </div>`; container.innerHTML = html; document.getElementById('endOutgoingCall').onclick = () => this.end(); break; case 'active': container.innerHTML = ''; if(callDataOrType === 'video') videoContainer.style.display = 'block'; html = `<div class="call-overlay-actions"> <button id="endActiveCall" class="decline-btn" style="width: 80px; height: 80px; font-size: 2.5em;">📞</button> </div>`; container.innerHTML = html; document.getElementById('endActiveCall').onclick = () => this.end(); break; } app.showScreen('callScreen'); }
+            },
+            
+            notificationManager: {
+                add(chat, senderId) {
+                    const chatId = [app.currentUser.uid, senderId].sort().join('_');
+                    if (document.getElementById('chatContainer').classList.contains('active') && app.currentChat.chatId === chatId) {
+                        return;
+                    }
+
+                    const senderName = chat.participants[senderId]?.name || 'Someone';
+                    const notificationExists = app.notifications.list.find(n => n.senderId === senderId);
+                    if (notificationExists) {
+                        notificationExists.message = chat.lastMessage;
+                    } else {
+                        app.notifications.unreadCount++;
+                        app.notifications.list.unshift({ senderId, senderName, message: chat.lastMessage });
+                    }
+                    this.updateBadge();
+                },
+                updateBadge() {
+                    const badge = document.getElementById('notification-badge');
+                    if (app.notifications.unreadCount > 0) {
+                        badge.innerText = app.notifications.unreadCount;
+                        badge.style.display = 'inline-block';
+                    } else {
+                        badge.style.display = 'none';
+                    }
+                },
+                show() {
+                    const dropdown = document.getElementById('notification-dropdown');
+                    const isVisible = dropdown.style.display === 'block';
+                    dropdown.style.display = isVisible ? 'none' : 'block';
+                    
+                    if (!isVisible) {
+                        let html = '';
+                        if (app.notifications.list.length > 0) {
+                            app.notifications.list.forEach(n => { html += `<a><strong>${n.senderName}</strong><br>${n.message}</a>`; });
+                        } else {
+                            html = '<a>No new notifications</a>';
+                        }
+                        dropdown.innerHTML = html;
+                        app.notifications.unreadCount = 0;
+                        this.updateBadge();
+                    }
+                }
+            },
+
+            settings: { toggleDarkMode(isDark) { const theme = isDark ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', theme); localStorage.setItem('theme', theme); }, applySavedTheme() { const theme = localStorage.getItem('theme') || 'light'; document.documentElement.setAttribute('data-theme', theme); document.getElementById('darkModeToggle').checked = theme === 'dark'; } },
+            sendSupportMessage() { const message = document.getElementById('supportMessage').value; if (message) { window.location.href = `mailto:efunny20@gmail.com?subject=Support Request&body=${encodeURIComponent(message)}`; this.closeModal('supportModal'); } }
+        };
+        document.addEventListener('DOMContentLoaded', () => app.init());
+    </script>
+</body>
+</html>
